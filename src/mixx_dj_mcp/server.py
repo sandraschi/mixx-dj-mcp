@@ -450,7 +450,7 @@ async def _ensure_music_model():
 async def music_generate(body: dict):
     """Generate music - tries: Lyria (Gemini API) → MusicGen (local) → songgeneration-mcp."""
     prompt = body.get("prompt", "")
-    duration = int(body.get("duration", 15))
+    duration = int(body.get("duration", 45))
     if not prompt:
         return {"error": "prompt required"}
 
@@ -466,10 +466,9 @@ async def music_generate(body: dict):
             from google import genai
             from google.genai import types
 
-            # lyria-4 makes 45 s to 5 min; the clip model always makes 30 s.
-            lyria_model = "lyria-3-clip-preview" if duration <= 30 else "lyria-4"
-            lyria_seconds = 30 if duration <= 30 else max(duration, 45)
-            lyria_prompt = prompt if duration <= 30 else f"{prompt}\n\n(Target length: about {lyria_seconds} seconds.)"
+            lyria_model = "lyria-4"
+            lyria_seconds = max(duration, 45)  # the model makes 45 s to 5 min
+            lyria_prompt = f"{prompt}\n\n(Target length: about {lyria_seconds} seconds.)"
             client = genai.Client(
                 api_key=api_key,
                 http_options=types.HttpOptions(api_version="v1beta", timeout=300_000),
@@ -497,6 +496,7 @@ async def music_generate(body: dict):
     if result:
         try:
             processor, model, device = result
+            musicgen_seconds = min(duration, 30)  # musicgen-small degrades past 30 s
             import os as _os
             import tempfile
 
@@ -504,7 +504,7 @@ async def music_generate(body: dict):
 
             inputs = processor(text=[prompt], padding=True, return_tensors="pt").to(device)
             audio_values = model.generate(
-                **inputs, do_sample=True, guidance_scale=3.0, max_new_tokens=int(duration * 50)
+                **inputs, do_sample=True, guidance_scale=3.0, max_new_tokens=int(musicgen_seconds * 50)
             )
             out_dir = tempfile.mkdtemp()
             out_path = _os.path.join(out_dir, "generated.wav")
@@ -513,7 +513,7 @@ async def music_generate(body: dict):
             return {
                 "success": True,
                 "file": out_path,
-                "duration": duration,
+                "duration": musicgen_seconds,
                 "prompt": prompt,
                 "model": "musicgen-small",
                 "backend": "musicgen",
@@ -525,7 +525,7 @@ async def music_generate(body: dict):
     try:
         import httpx
 
-        r = await httpx.AsyncClient(timeout=120).post(
+        r = await httpx.AsyncClient(timeout=360).post(
             "http://127.0.0.1:10885/api/v1/generate", json={"prompt": prompt, "duration": duration}
         )
         if r.status_code == 200:
