@@ -448,44 +448,47 @@ async def _ensure_music_model():
 
 @fastapi_app.post("/api/music/generate")
 async def music_generate(body: dict):
-    """Generate music - tries: Lyria (Vertex AI) → MusicGen (local) → songgeneration-mcp."""
+    """Generate music - tries: Lyria (Gemini API) → MusicGen (local) → songgeneration-mcp."""
     prompt = body.get("prompt", "")
     duration = int(body.get("duration", 15))
     if not prompt:
         return {"error": "prompt required"}
 
-    # Backend 1: Lyria (Google Vertex AI, requires GOOGLE_CLOUD_PROJECT)
+    # Backend 1: Lyria (Gemini API, needs GEMINI_API_KEY or GOOGLE_API_KEY)
     try:
-        from google import genai
-        from google.genai import types
-
-        project = os.environ.get("GOOGLE_CLOUD_PROJECT")
-        if project:
-            client = genai.Client(vertexai=True, project=project, location="global")
+        api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if api_key:
+            import asyncio as _asyncio
+            import base64
             import os as _os
             import tempfile
 
-            out_dir = tempfile.mkdtemp()
-            out_path = _os.path.join(out_dir, "lyria.wav")
-            response = client.models.generate_content(
-                model="lyria-3-pro-preview",
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    audio_timestamp=True,
-                    output_audio_format="wav",
-                ),
+            from google import genai
+            from google.genai import types
+
+            # lyria-4 makes 45 s to 5 min; the clip model always makes 30 s.
+            lyria_model = "lyria-3-clip-preview" if duration <= 30 else "lyria-4"
+            lyria_seconds = 30 if duration <= 30 else max(duration, 45)
+            lyria_prompt = prompt if duration <= 30 else f"{prompt}\n\n(Target length: about {lyria_seconds} seconds.)"
+            client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(api_version="v1beta", timeout=300_000),
             )
-            if response.candidates and response.candidates[0].audio:
-                with open(out_path, "wb") as f:
-                    f.write(response.candidates[0].audio.data)
-                return {
-                    "success": True,
-                    "file": out_path,
-                    "duration": duration,
-                    "prompt": prompt,
-                    "model": "lyria-3-pro-preview",
-                    "backend": "lyria",
-                }
+            interaction = await _asyncio.to_thread(client.interactions.create, model=lyria_model, input=lyria_prompt)
+            audio = getattr(interaction, "output_audio", None)
+            if audio is None or not getattr(audio, "data", None):
+                raise RuntimeError(f"{lyria_model} returned no audio")
+            out_path = _os.path.join(tempfile.mkdtemp(), "lyria.mp3")
+            with open(out_path, "wb") as f:
+                f.write(base64.b64decode(audio.data))
+            return {
+                "success": True,
+                "file": out_path,
+                "duration": lyria_seconds,
+                "prompt": prompt,
+                "model": lyria_model,
+                "backend": "lyria",
+            }
     except Exception as e:
         console.print(f"[yellow]Lyria failed: {e}[/yellow]")
 
@@ -536,7 +539,7 @@ async def music_generate(body: dict):
         "error": (
             "All music generation backends failed. "
             "Try: uv add transformers torch scipy (MusicGen) "
-            "or set GOOGLE_CLOUD_PROJECT (Lyria)"
+            "or set GEMINI_API_KEY (Lyria)"
         ),
     }
 

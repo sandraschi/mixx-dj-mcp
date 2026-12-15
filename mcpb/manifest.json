@@ -32,7 +32,7 @@
     { "name": "list_skins", "description": "Curated skin manifest with install state for the Skins webapp page." },
     { "name": "tools_call", "description": "Invoke a registered MCP tool from the webapp or scripts." },
     { "name": "effects_action", "description": "Apply an effect rack operation via mixx_effects." },
-    { "name": "music_generate", "description": "Generate music - tries: Lyria (Vertex AI) → MusicGen (local) → songgeneration-mcp." },
+    { "name": "music_generate", "description": "Generate music - tries: Lyria (Gemini API) → MusicGen (local) → songgeneration-mcp." },
     { "name": "llm_discover", "description": "Detect local LLM provider(s)." },
     { "name": "fork_info", "description": "Detect whether connected DJ software is mixxxxx (video fork) or vanilla Mixxx." },
     { "name": "engine_capabilities", "description": "Full feature matrix for webapp gating (Mixxx vs mixxxxx, OSC state)." },

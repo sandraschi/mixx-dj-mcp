@@ -34,7 +34,7 @@ Add to `claude_desktop_config.json`:
 - **list_skins**: Curated skin manifest with install state for the Skins webapp page.
 - **tools_call**: Invoke a registered MCP tool from the webapp or scripts.
 - **effects_action**: Apply an effect rack operation via mixx_effects.
-- **music_generate**: Generate music - tries: Lyria (Vertex AI) → MusicGen (local) → songgeneration-mcp.
+- **music_generate**: Generate music - tries: Lyria (Gemini API) → MusicGen (local) → songgeneration-mcp.
 - **llm_discover**: Detect local LLM provider(s).
 - **fork_info**: Detect whether connected DJ software is mixxxxx (video fork) or vanilla Mixxx.
 - **engine_capabilities**: Full feature matrix for webapp gating (Mixxx vs mixxxxx, OSC state).
